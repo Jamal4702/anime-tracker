@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#6366f1">
+  <meta name="description" content="Suivi personnel de mes 406 animés — synchronisé multi-appareils via Supabase.">
+  <title>Anime Tracker</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="" class="brand-icon" width="32" height="32">
+        <div>
+          <h1>Anime Tracker</h1>
+          <p id="mode-badge" class="mode-badge">Chargement…</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-auth" class="btn btn-secondary" type="button">Connexion</button>
+        <button id="btn-settings" class="btn btn-ghost" type="button" title="Configuration Supabase">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="stats-grid" aria-label="Statistiques">
+      <article class="stat-card">
+        <span class="stat-label">Total</span>
+        <strong id="stat-total" class="stat-value">0</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Vus</span>
+        <strong id="stat-watched" class="stat-value">0</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">En cours</span>
+        <strong id="stat-watching" class="stat-value">0</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">À voir</span>
+        <strong id="stat-plan" class="stat-value">0</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Épisodes vus</span>
+        <strong id="stat-episodes" class="stat-value">0</strong>
+      </article>
+    </section>
+
+    <section class="controls" aria-label="Recherche et filtres">
+      <div class="search-wrap">
+        <label for="search-input" class="sr-only">Rechercher un animé</label>
+        <input id="search-input" type="search" placeholder="Rechercher un titre, nom japonais, genre…" autocomplete="off">
+      </div>
+
+      <div class="filters-row">
+        <select id="filter-watch" aria-label="Filtrer par statut de visionnage">
+          <option value="">Suivi : Tous</option>
+          <option value="Pas vu">Pas vu</option>
+          <option value="En cours">En cours</option>
+          <option value="Vu">Vu</option>
+          <option value="Abandonné">Abandonné</option>
+        </select>
+
+        <select id="filter-priority" aria-label="Filtrer par priorité">
+          <option value="">Priorité : Toutes</option>
+          <option value="Haute">Haute</option>
+          <option value="Normale">Normale</option>
+          <option value="Basse">Basse</option>
+        </select>
+
+        <select id="filter-format" aria-label="Filtrer par format">
+          <option value="">Format : Tous</option>
+          <option value="Série TV">Série TV</option>
+          <option value="Film">Film</option>
+          <option value="ONA">ONA</option>
+          <option value="OAV">OAV</option>
+        </select>
+
+        <select id="filter-airing" aria-label="Filtrer par diffusion">
+          <option value="">Diffusion : Toutes</option>
+          <option value="Terminé">Terminé</option>
+          <option value="En cours">En cours</option>
+          <option value="En cours (suite annoncée)">Suite annoncée</option>
+          <option value="À venir">À venir</option>
+        </select>
+
+        <select id="sort-by" aria-label="Trier par">
+          <option value="id-asc">Ordre tableur</option>
+          <option value="anilist-desc">Note AniList ↓</option>
+          <option value="personal-desc">Ma note ↓</option>
+          <option value="title-asc">Titre A → Z</option>
+          <option value="priority-desc">Priorité ↓</option>
+        </select>
+      </div>
+    </section>
+
+    <p id="results-count" class="results-count"></p>
+
+    <section id="anime-grid" class="anime-grid" aria-live="polite"></section>
+  </main>
+
+  <!-- Modal Détails & Édition -->
+  <dialog id="detail-dialog" class="modal">
+    <form method="dialog" class="modal-header">
+      <div>
+        <h2 id="dlg-title"></h2>
+        <p id="dlg-jp" class="muted"></p>
+      </div>
+      <button type="submit" class="btn btn-ghost" aria-label="Fermer">✕</button>
+    </form>
+
+    <div class="modal-body">
+      <div class="badges-row" id="dlg-badges"></div>
+      <p id="dlg-synopsis" class="synopsis"></p>
+
+      <dl class="meta-grid">
+        <div><dt>Épisodes</dt><dd id="dlg-episodes"></dd></div>
+        <div><dt>Saisons / Films</dt><dd id="dlg-seasons"></dd></div>
+        <div><dt>Genres</dt><dd id="dlg-genres"></dd></div>
+        <div><dt>Début → Dernier ép.</dt><dd id="dlg-dates"></dd></div>
+        <div><dt>Prochaine sortie</dt><dd id="dlg-upcoming"></dd></div>
+        <div><dt>Fiche AniList</dt><dd><a id="dlg-link" href="#" target="_blank" rel="noopener noreferrer">Ouvrir sur AniList ↗</a></dd></div>
+      </dl>
+
+      <hr class="divider">
+
+      <form id="edit-form" class="edit-form">
+        <h3>Mon suivi</h3>
+        <div class="form-grid">
+          <label>
+            Statut
+            <select id="edit-watch">
+              <option value="Pas vu">Pas vu</option>
+              <option value="En cours">En cours</option>
+              <option value="Vu">Vu</option>
+              <option value="Abandonné">Abandonné</option>
+            </select>
+          </label>
+
+          <label>
+            Épisode en cours
+            <div class="ep-stepper">
+              <input id="edit-episode" type="number" min="0" step="1">
+              <button id="btn-ep-plus" type="button" class="btn btn-secondary">+1</button>
+            </div>
+          </label>
+
+          <label>
+            Ma note (/10)
+            <input id="edit-score" type="number" min="0" max="10" step="0.5" placeholder="ex: 8.5">
+          </label>
+
+          <label>
+            Priorité
+            <select id="edit-priority">
+              <option value="Haute">Haute</option>
+              <option value="Normale">Normale</option>
+              <option value="Basse">Basse</option>
+            </select>
+          </label>
+
+          <label class="full-width">
+            À jour sur dernière saison/film
+            <input id="edit-uptodate" type="text" placeholder="Oui / Non / En attente">
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <span id="save-feedback" class="save-feedback"></span>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Modal Auth Supabase -->
+  <dialog id="auth-dialog" class="modal modal-sm">
+    <form method="dialog" class="modal-header">
+      <h2>Connexion</h2>
+      <button type="submit" class="btn btn-ghost" aria-label="Fermer">✕</button>
+    </form>
+    <form id="auth-form" class="modal-body edit-form">
+      <p class="muted">Connectez-vous avec votre compte Supabase pour enregistrer vos modifications sur tous vos appareils.</p>
+      <label>
+        E-mail
+        <input id="auth-email" type="email" required autocomplete="email">
+      </label>
+      <label>
+        Mot de passe
+        <input id="auth-password" type="password" required autocomplete="current-password">
+      </label>
+      <p id="auth-error" class="error-text"></p>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Se connecter</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal Config Supabase -->
+  <dialog id="settings-dialog" class="modal modal-sm">
+    <form method="dialog" class="modal-header">
+      <h2>Configuration Supabase</h2>
+      <button type="submit" class="btn btn-ghost" aria-label="Fermer">✕</button>
+    </form>
+    <form id="settings-form" class="modal-body edit-form">
+      <p class="muted">Renseignez l'URL et la clé publique (anon) de votre projet Supabase. Laissez vide pour utiliser le mode local.</p>
+      <label>
+        Supabase URL
+        <input id="cfg-url" type="url" placeholder="https://xxxx.supabase.co">
+      </label>
+      <label>
+        Supabase Anon Key
+        <input id="cfg-key" type="text" placeholder="eyJhbGciOi...">
+      </label>
+      <div class="form-actions">
+        <button id="btn-reset-cfg" type="button" class="btn btn-ghost">Mode local</button>
+        <button type="submit" class="btn btn-primary">Appliquer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
