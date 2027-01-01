@@ -16,6 +16,9 @@ create table if not exists public.animes (
   anilist_score numeric(3,1),
   format text,
   anilist_url text,
+  cover_image_url text,
+  banner_image_url text,
+  cover_color text,
   current_episode integer default 0,
   personal_score numeric(3,1),
   priority text default 'Normale',
@@ -56,3 +59,50 @@ create policy "Suppression réservée aux utilisateurs connectés"
   on public.animes for delete
   to authenticated
   using (true);
+
+-- Automatisme côté base de données : cohérence watch_status / current_episode / up_to_date
+create or replace function public.sync_anime_watch_automation()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  total_ep_num integer;
+begin
+  if new.total_episodes is not null and new.total_episodes ~ '^\d+' then
+    total_ep_num := substring(new.total_episodes from '^\d+')::integer;
+  else
+    total_ep_num := null;
+  end if;
+
+  if new.watch_status = 'Vu' and (tg_op = 'INSERT' or old.watch_status is distinct from 'Vu') then
+    if total_ep_num is not null and total_ep_num > 0 then
+      new.current_episode := total_ep_num;
+    end if;
+    if coalesce(new.up_to_date, '') = '' then
+      new.up_to_date := case when new.airing_status = 'Terminé' then 'Oui' else 'Oui (sortis)' end;
+    end if;
+  elsif new.watch_status = 'Pas vu' and tg_op = 'UPDATE' and old.watch_status is distinct from 'Pas vu' then
+    new.current_episode := 0;
+    new.up_to_date := '';
+  elsif total_ep_num is not null and total_ep_num > 0 and coalesce(new.current_episode, 0) >= total_ep_num and new.watch_status <> 'Abandonné' then
+    new.current_episode := total_ep_num;
+    new.watch_status := 'Vu';
+    if coalesce(new.up_to_date, '') = '' then
+      new.up_to_date := case when new.airing_status = 'Terminé' then 'Oui' else 'Oui (sortis)' end;
+    end if;
+  elsif coalesce(new.current_episode, 0) > 0 and new.watch_status = 'Pas vu' then
+    new.watch_status := 'En cours';
+  end if;
+
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_sync_anime_watch_automation on public.animes;
+create trigger trg_sync_anime_watch_automation
+  before insert or update on public.animes
+  for each row
+  execute function public.sync_anime_watch_automation();

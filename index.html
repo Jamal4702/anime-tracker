@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#6366f1">
-  <meta name="description" content="Suivi personnel de mes 406 animés — synchronisé multi-appareils via Supabase.">
+  <meta name="theme-color" content="#7c3aed">
+  <meta name="description" content="Suivi personnel de mes animés avec images, couleurs, ajout/suppression et automatismes — synchronisé multi-appareils via Supabase.">
   <title>Anime Tracker</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <img src="./icons/icon.svg" alt="" class="brand-icon" width="32" height="32">
+        <img src="./icons/icon.svg" alt="" class="brand-icon" width="36" height="36">
         <div>
           <h1>Anime Tracker</h1>
           <p id="mode-badge" class="mode-badge">Chargement…</p>
@@ -22,6 +22,7 @@
       </div>
 
       <div class="topbar-actions">
+        <button id="btn-add-anime" class="btn btn-primary" type="button">+ Ajouter</button>
         <button id="btn-auth" class="btn btn-secondary" type="button">Connexion</button>
         <button id="btn-settings" class="btn btn-ghost" type="button" title="Configuration Supabase">⚙️</button>
       </div>
@@ -30,23 +31,23 @@
 
   <main class="container">
     <section class="stats-grid" aria-label="Statistiques">
-      <article class="stat-card">
+      <article class="stat-card stat-total">
         <span class="stat-label">Total</span>
         <strong id="stat-total" class="stat-value">0</strong>
       </article>
-      <article class="stat-card">
+      <article class="stat-card stat-watched">
         <span class="stat-label">Vus</span>
         <strong id="stat-watched" class="stat-value">0</strong>
       </article>
-      <article class="stat-card">
+      <article class="stat-card stat-watching">
         <span class="stat-label">En cours</span>
         <strong id="stat-watching" class="stat-value">0</strong>
       </article>
-      <article class="stat-card">
+      <article class="stat-card stat-plan">
         <span class="stat-label">À voir</span>
         <strong id="stat-plan" class="stat-value">0</strong>
       </article>
-      <article class="stat-card">
+      <article class="stat-card stat-episodes">
         <span class="stat-label">Épisodes vus</span>
         <strong id="stat-episodes" class="stat-value">0</strong>
       </article>
@@ -92,6 +93,7 @@
 
         <select id="sort-by" aria-label="Trier par">
           <option value="id-asc">Ordre tableur</option>
+          <option value="id-desc">Ajoutés récemment</option>
           <option value="anilist-desc">Note AniList ↓</option>
           <option value="personal-desc">Ma note ↓</option>
           <option value="title-asc">Titre A → Z</option>
@@ -100,23 +102,30 @@
       </div>
     </section>
 
-    <p id="results-count" class="results-count"></p>
+    <div class="toolbar-info">
+      <p id="results-count" class="results-count"></p>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </div>
 
     <section id="anime-grid" class="anime-grid" aria-live="polite"></section>
   </main>
 
   <!-- Modal Détails & Édition -->
   <dialog id="detail-dialog" class="modal">
-    <form method="dialog" class="modal-header">
-      <div>
-        <h2 id="dlg-title"></h2>
-        <p id="dlg-jp" class="muted"></p>
-      </div>
-      <button type="submit" class="btn btn-ghost" aria-label="Fermer">✕</button>
-    </form>
+    <div id="dlg-banner" class="dlg-banner">
+      <button id="dlg-close-btn" type="button" class="btn-icon-float" aria-label="Fermer">✕</button>
+    </div>
 
     <div class="modal-body">
-      <div class="badges-row" id="dlg-badges"></div>
+      <div class="dlg-hero">
+        <img id="dlg-cover" class="dlg-cover" src="" alt="" hidden>
+        <div class="dlg-hero-text">
+          <h2 id="dlg-title"></h2>
+          <p id="dlg-jp" class="muted"></p>
+          <div class="badges-row" id="dlg-badges"></div>
+        </div>
+      </div>
+
       <p id="dlg-synopsis" class="synopsis"></p>
 
       <dl class="meta-grid">
@@ -131,7 +140,11 @@
       <hr class="divider">
 
       <form id="edit-form" class="edit-form">
-        <h3>Mon suivi</h3>
+        <div class="section-head">
+          <h3>Mon suivi</h3>
+          <span class="auto-hint">⚡ Automatismes actifs (Vu → tous ép., total atteint → Vu)</span>
+        </div>
+
         <div class="form-grid">
           <label>
             Statut
@@ -148,6 +161,7 @@
             <div class="ep-stepper">
               <input id="edit-episode" type="number" min="0" step="1">
               <button id="btn-ep-plus" type="button" class="btn btn-secondary">+1</button>
+              <button id="btn-mark-all" type="button" class="btn btn-success-soft" title="Marquer tous les épisodes vus">Tous</button>
             </div>
           </label>
 
@@ -171,9 +185,128 @@
           </label>
         </div>
 
+        <div class="form-actions space-between">
+          <button id="btn-open-delete" type="button" class="btn btn-danger-ghost">🗑 Supprimer</button>
+          <div class="actions-right">
+            <span id="save-feedback" class="save-feedback"></span>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Modal Confirmation Suppression -->
+  <dialog id="confirm-delete-dialog" class="modal modal-sm">
+    <form method="dialog" class="modal-header">
+      <h2>Supprimer l'animé ?</h2>
+      <button type="submit" class="btn btn-ghost" aria-label="Fermer">✕</button>
+    </form>
+    <div class="modal-body">
+      <p>Voulez-vous vraiment supprimer <strong id="del-anime-name"></strong> de votre liste ? Cette action est irréversible.</p>
+      <div class="form-actions">
+        <button id="btn-cancel-delete" type="button" class="btn btn-secondary">Annuler</button>
+        <button id="btn-confirm-delete" type="button" class="btn btn-danger">Supprimer définitivement</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal Ajouter un Animé -->
+  <dialog id="add-dialog" class="modal">
+    <form method="dialog" class="modal-header">
+      <h2>Ajouter un animé</h2>
+      <button type="submit" class="btn btn-ghost" aria-label="Fermer">✕</button>
+    </form>
+    <div class="modal-body edit-form">
+      <div class="anilist-lookup">
+        <label for="anilist-search-input">Recherche rapide sur AniList (auto-remplissage + image)</label>
+        <div class="ep-stepper">
+          <input id="anilist-search-input" type="search" placeholder="Ex: Death Note, One Piece, Blue Lock…">
+          <button id="btn-anilist-search" type="button" class="btn btn-secondary">Rechercher</button>
+        </div>
+        <div id="anilist-results" class="anilist-results" hidden></div>
+      </div>
+
+      <hr class="divider">
+
+      <form id="add-form" class="edit-form">
+        <div class="form-grid">
+          <label>
+            Titre (FR / EN) *
+            <input id="add-title" type="text" required placeholder="Ex: Death Note">
+          </label>
+          <label>
+            Nom japonais (rōmaji)
+            <input id="add-jp" type="text" placeholder="Ex: Death Note">
+          </label>
+          <label>
+            Format
+            <select id="add-format">
+              <option value="Série TV">Série TV</option>
+              <option value="Film">Film</option>
+              <option value="ONA">ONA</option>
+              <option value="OAV">OAV</option>
+              <option value="Spécial">Spécial</option>
+            </select>
+          </label>
+          <label>
+            Épisodes totaux
+            <input id="add-episodes" type="text" placeholder="Ex: 37">
+          </label>
+          <label>
+            Statut de diffusion
+            <select id="add-airing">
+              <option value="Terminé">Terminé</option>
+              <option value="En cours">En cours</option>
+              <option value="En cours (suite annoncée)">En cours (suite annoncée)</option>
+              <option value="À venir">À venir</option>
+            </select>
+          </label>
+          <label>
+            Mon statut
+            <select id="add-watch">
+              <option value="Pas vu">Pas vu</option>
+              <option value="En cours">En cours</option>
+              <option value="Vu">Vu</option>
+              <option value="Abandonné">Abandonné</option>
+            </select>
+          </label>
+          <label>
+            Priorité
+            <select id="add-priority">
+              <option value="Normale">Normale</option>
+              <option value="Haute">Haute</option>
+              <option value="Basse">Basse</option>
+            </select>
+          </label>
+          <label>
+            Note AniList (/10)
+            <input id="add-score" type="number" min="0" max="10" step="0.1" placeholder="Ex: 8.4">
+          </label>
+          <label class="full-width">
+            Genres
+            <input id="add-genres" type="text" placeholder="Ex: Action, Thriller, Surnaturel">
+          </label>
+          <label class="full-width">
+            Image de couverture (URL)
+            <input id="add-cover" type="url" placeholder="https://…">
+          </label>
+          <label class="full-width">
+            Synopsis
+            <textarea id="add-synopsis" rows="3" placeholder="Résumé de l'animé…"></textarea>
+          </label>
+        </div>
+
+        <input id="add-banner" type="hidden">
+        <input id="add-color" type="hidden">
+        <input id="add-anilist-url" type="hidden">
+        <input id="add-start-date" type="hidden">
+        <input id="add-last-date" type="hidden">
+        <input id="add-seasons" type="hidden">
+
+        <p id="add-error" class="error-text"></p>
         <div class="form-actions">
-          <span id="save-feedback" class="save-feedback"></span>
-          <button type="submit" class="btn btn-primary">Enregistrer</button>
+          <button type="submit" class="btn btn-primary">Ajouter à ma liste</button>
         </div>
       </form>
     </div>
@@ -186,7 +319,7 @@
       <button type="submit" class="btn btn-ghost" aria-label="Fermer">✕</button>
     </form>
     <form id="auth-form" class="modal-body edit-form">
-      <p class="muted">Connectez-vous avec votre compte Supabase pour enregistrer vos modifications sur tous vos appareils.</p>
+      <p class="muted">Connectez-vous avec votre compte Supabase pour ajouter, modifier ou supprimer vos animés sur tous vos appareils.</p>
       <label>
         E-mail
         <input id="auth-email" type="email" required autocomplete="email">
@@ -209,14 +342,14 @@
       <button type="submit" class="btn btn-ghost" aria-label="Fermer">✕</button>
     </form>
     <form id="settings-form" class="modal-body edit-form">
-      <p class="muted">Renseignez l'URL et la clé publique (anon) de votre projet Supabase. Laissez vide pour utiliser le mode local.</p>
+      <p class="muted">Renseignez l'URL et la clé publique (publishable/anon) de votre projet Supabase.</p>
       <label>
         Supabase URL
         <input id="cfg-url" type="url" placeholder="https://xxxx.supabase.co">
       </label>
       <label>
-        Supabase Anon Key
-        <input id="cfg-key" type="text" placeholder="eyJhbGciOi...">
+        Supabase Publishable / Anon Key
+        <input id="cfg-key" type="text" placeholder="sb_publishable_...">
       </label>
       <div class="form-actions">
         <button id="btn-reset-cfg" type="button" class="btn btn-ghost">Mode local</button>
