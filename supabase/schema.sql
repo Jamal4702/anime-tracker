@@ -27,16 +27,32 @@ create index if not exists idx_animes_title on public.animes (title);
 create index if not exists idx_animes_watch_status on public.animes (watch_status);
 create index if not exists idx_animes_priority on public.animes (priority);
 
--- Activer Row Level Security (RLS)
+-- Exposer la table à la Data API et activer Row Level Security (RLS)
+grant select on table public.animes to anon, authenticated;
+grant insert, update, delete on table public.animes to authenticated;
+grant usage, select on sequence public.animes_id_seq to authenticated;
+
 alter table public.animes enable row level security;
 
 -- Lecture publique (pour consulter depuis n'importe où)
 create policy "Lecture publique des animés"
   on public.animes for select
+  to anon, authenticated
   using (true);
 
--- Écriture réservée à l'utilisateur connecté (vous)
+-- Écriture réservée aux utilisateurs connectés
+create policy "Insertion réservée aux utilisateurs connectés"
+  on public.animes for insert
+  to authenticated
+  with check (true);
+
 create policy "Modification réservée aux utilisateurs connectés"
-  on public.animes for all
-  using (auth.role() = 'authenticated')
-  with check (auth.role() = 'authenticated');
+  on public.animes for update
+  to authenticated
+  using (true)
+  with check (true);
+
+create policy "Suppression réservée aux utilisateurs connectés"
+  on public.animes for delete
+  to authenticated
+  using (true);

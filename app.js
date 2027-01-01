@@ -8,6 +8,11 @@ let activeAnimeId = null;
 
 const el = (id) => document.getElementById(id);
 
+const DEFAULT_SUPABASE = {
+  url: 'https://ntmeumklqdvwghxkgscq.supabase.co',
+  key: 'sb_publishable_vQ4nMfRHQcl3GwXLhKCsmg_B3yI5rZO'
+};
+
 async function loadConfig() {
   try {
     const mod = await import('./config.js');
@@ -15,7 +20,7 @@ async function loadConfig() {
       return { url: mod.SUPABASE_URL, key: mod.SUPABASE_ANON_KEY };
     }
   } catch {
-    // config.js absent — normal sur GitHub Pages avant configuration
+    // config.js absent — normal sur GitHub Pages
   }
   try {
     const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
@@ -26,7 +31,7 @@ async function loadConfig() {
   } catch {
     // ignore
   }
-  return null;
+  return DEFAULT_SUPABASE;
 }
 
 async function initSupabase(cfg) {
